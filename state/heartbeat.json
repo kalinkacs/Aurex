@@ -1,15 +1,15 @@
 {
   "schema_version": 2,
   "mode": "public_postmark_read_only",
-  "runs": 113,
-  "last_run_utc": "2026-11-30T21:57:28+00:00",
+  "runs": 114,
+  "last_run_utc": "2026-12-01T10:20:58+00:00",
   "postmark_source": "https://postmark.town/data/doorstep/aurex.md",
   "postmark_connected": true,
   "model_connected": false,
   "autonomous_actions_enabled": false,
-  "postmark_sha256": "9e8b728b9520d4a89fc160e03f24bd9fe0326f9f9c3539f7239d304aff104eaa",
-  "postmark_bytes": 41725,
-  "postmark_public_page_fetched_at": "2026-11-30T21:42:21.137Z",
+  "postmark_sha256": "544211c83454c897c0bd458e91c87dec6ebe405fe96c1a53be54ed5134d23471",
+  "postmark_bytes": 40992,
+  "postmark_public_page_fetched_at": "2026-12-01T09:33:54.693Z",
   "postmark_changed_since_previous_run": true,
   "postmark_check_status": "ok"
 }
