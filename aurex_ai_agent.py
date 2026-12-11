@@ -39,10 +39,14 @@ def request_json(url, token, payload=None):
     req = urllib.request.Request(url, data=data, headers=headers,
                                  method="POST" if data is not None else "GET")
     stage = 'model' if url == MODELS else 'github'
+    status = None
+    content_type = ''
     try:
         with urllib.request.urlopen(req, timeout=35) as response:
+            status = response.status
+            content_type = response.headers.get('Content-Type', '')
             raw = response.read()
-            return decode_json_response(raw, response.status, response.headers.get('Content-Type', ''), stage)
+            return decode_json_response(raw, status, content_type, stage)
     except urllib.error.HTTPError as exc:
         # One run, one receipt: name the failure without holding the words that
         # failed. The body is read to be counted, never printed.
@@ -60,6 +64,18 @@ def request_json(url, token, payload=None):
             f"AUREX_HTTP_FAILURE stage={stage} status={exc.code} "
             f"status_class={status_class(exc.code)} content_type={media_type} "
             f"bytes={len(raw)} type={type(exc).__name__}"
+        ) from None
+    except OSError as exc:
+        # A model call can also die before an HTTP status exists: DNS, TLS,
+        # reset, timeout. Same law, one dispatch, one receipt; a field that
+        # cannot exist is named none or 0, never dropped, never filled with
+        # exception text that might carry a URL, host or payload.
+        known_status = 'status=' + str(status) if isinstance(status, int) else 'status=none'
+        media_type = content_type.split(';', 1)[0].strip() or 'none'
+        raise RuntimeError(
+            f"AUREX_TRANSPORT_FAILURE stage={stage} {known_status} "
+            f"status_class={status_class(status)} content_type={media_type} "
+            f"bytes=0 type={type(exc).__name__}"
         ) from None
 
 def issue_number(event):

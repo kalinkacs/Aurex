@@ -22,6 +22,7 @@ from aurex_http_diagnostics import decode_json_response, status_class
 
 BODY_MARKER = 'SENSITIVE_RESPONSE_BODY_DO_NOT_LOG'
 TOKEN = 'ghs_FAKE_TOKEN_DO_NOT_LOG_0123456789'
+HOST_MARKER = 'internal-host-name-do-not-log.example'
 MODELS_URL = 'https://models.github.ai/inference/chat/completions'
 
 
@@ -151,6 +152,67 @@ class HTTPErrorReceiptLawTests(unittest.TestCase):
                    return_value=_StubResponse(200, payload, 'application/json')):
             self.assertEqual(request_json(MODELS_URL, TOKEN)['choices'][0]
                              ['message']['content'], 'ok')
+
+
+class _ReadDiesResponse:
+    """A 200 response whose body never finishes arriving."""
+
+    def __init__(self, status, content_type):
+        self.status = status
+        self.headers = {'Content-Type': content_type}
+
+    def read(self):
+        raise OSError('connection reset by peer')
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc_info):
+        return False
+
+
+class TransportReceiptLawTests(unittest.TestCase):
+    """The call can die before any HTTP status exists. The law still applies."""
+
+    def test_dns_or_tls_death_receipt_carries_all_five_fields(self):
+        err = urllib.error.URLError('name resolution failed for ' + HOST_MARKER)
+        with patch('urllib.request.urlopen', side_effect=err):
+            with self.assertRaises(RuntimeError) as raised:
+                request_json(MODELS_URL, TOKEN, payload={'x': 1})
+        message = str(raised.exception)
+        for field in ('stage=model', 'status=none', 'status_class=unknown',
+                      'content_type=none', 'bytes=0', 'type=URLError'):
+            self.assertIn(field, message)
+        self.assertIn('AUREX_TRANSPORT_FAILURE', message)
+        self.assertNotIn(HOST_MARKER, message)
+        self.assertNotIn(TOKEN, message)
+
+    def test_timeout_is_its_own_redacted_category(self):
+        with patch('urllib.request.urlopen',
+                   side_effect=TimeoutError('timed out talking to ' + HOST_MARKER)):
+            with self.assertRaises(RuntimeError) as raised:
+                request_json(MODELS_URL, TOKEN)
+        message = str(raised.exception)
+        self.assertIn('type=TimeoutError', message)
+        self.assertIn('status=none', message)
+        self.assertIn('status_class=unknown', message)
+        self.assertIn('AUREX_TRANSPORT_FAILURE', message)
+        self.assertNotIn(HOST_MARKER, message)
+
+    def test_read_death_keeps_the_status_it_had_reached(self):
+        response = _ReadDiesResponse(200, 'application/json; charset=utf-8')
+        with patch('urllib.request.urlopen', return_value=response):
+            with self.assertRaises(RuntimeError) as raised:
+                request_json(MODELS_URL, TOKEN)
+        message = str(raised.exception)
+        self.assertIn('stage=model', message)
+        self.assertIn('status=200', message)
+        self.assertIn('status_class=2xx', message)
+        self.assertIn('content_type=application/json', message)
+        self.assertIn('bytes=0', message)
+        self.assertIn('type=OSError', message)
+        self.assertIn('AUREX_TRANSPORT_FAILURE', message)
+        self.assertNotIn('connection reset', message)
 
 
 if __name__ == '__main__':
