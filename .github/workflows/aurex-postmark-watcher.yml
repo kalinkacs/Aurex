@@ -22,6 +22,7 @@ jobs:
       - name: Inspect public Postmark doorstep
         run: python postmark_watcher.py
       - name: Persist receipt
+        if: always()
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
